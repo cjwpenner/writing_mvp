@@ -3,6 +3,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { postContinue } from "./routes/continue"; // NOTE: no .js extension when using tsx
+import { postSummarize } from "./routes/summarize";
 
 const app = express();
 
@@ -21,6 +22,9 @@ app.get("/api/healthz", (_req, res) => res.status(204).end());
 
 // Generation route
 app.post("/api/continue", postContinue);
+
+// Summarization route
+app.post("/api/summarize", postSummarize); 
 
 // Tidy up some UI warnings
 app.post("/api/reset", (_req, res) => {
