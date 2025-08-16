@@ -1,0 +1,61 @@
+# --- core Node/TS ---
+node_modules/
+dist/
+build/
+.cache/
+.tmp/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# --- env/secrets ---
+.env
+.env.*        # .env.local, .env.production, etc.
+frontend/.env
+backend/.env
+
+# --- frontend (Vite/React) ---
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+frontend/coverage/
+frontend/.vercel/
+frontend/.netlify/
+
+# --- backend (Express/TS) ---
+backend/node_modules/
+backend/dist/
+backend/build/
+backend/coverage/
+backend/.nyc_output/
+
+# --- TypeScript / tooling junk ---
+*.tsbuildinfo
+.eslintcache
+.prettier-cache
+.vscode/
+.idea/
+
+# --- OS cruft ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- test artifacts (if you add tests later) ---
+coverage/
+.playwright/
+test-results/
+cypress/videos/
+cypress/screenshots/
+
+# --- Python leftovers (just in case you go feral) ---
+.venv/
+venv/
+__pycache__/
+*.pyc
