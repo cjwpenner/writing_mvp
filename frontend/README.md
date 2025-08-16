@@ -1,3 +1,16 @@
+# writing_mvp
+
+## Dev
+- Backend: `cd backend && npm run dev` (http://localhost:8787)
+- Frontend: `cd frontend && npm run dev` (Vite proxies /api to 8787)
+
+## Env
+Copy `.env.example` to `.env` in `backend/` (and `frontend/` if you ever add one).
+
+
+
+
+-----------------------------
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

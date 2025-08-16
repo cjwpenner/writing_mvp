@@ -12,10 +12,20 @@ import {
   summarizeManuscript,
   getContextPreview,
   resetAll,
-  type DocMeta,
-  type ContinuePayload,
 } from "./lib/api";
+import type { DocMeta } from "./lib/api";
 import type { Editor as TiptapEditor } from "@tiptap/react";
+
+// System prompt used for generation
+const SYSTEM_PROMPT =
+  "You are a co-author. The USER's manuscript text is canon and overrides all other context. Continue the story in the same voice, POV, and tense. No meta commentary; output story prose only.";
+
+// Take the last N tokens (approx) from the full text
+function computeManuscriptTail(fullText: string, approxTokens = 400): string {
+  if (!fullText) return "";
+  const chars = Math.max(800, approxTokens * 4); // crude 4 chars/token + minimum context
+  return fullText.slice(-chars);
+}
 
 // Append streamed chunk as plain text (no HTML parsing), preserving spaces.
 // - single '\n'   -> hard break
@@ -53,9 +63,9 @@ export default function App() {
 
   // Docs + selection
   const [docs, setDocs] = useState<DocMeta[]>([]);
-  const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
+  const [selectedDocs, setSelectedDocs] = useState<string[]>([]); // not used yet, but kept for UI
 
-  // Inspector
+  // Inspector (raw JSON string)
   const [ctxPreview, setCtxPreview] = useState("");
 
   // TipTap editor instance (set when <Editor> calls onReady)
@@ -97,24 +107,29 @@ export default function App() {
       return;
     }
 
-    // Ensure a clean boundary before new content
-    const tail = ed.getText().slice(-1);
-    if (tail && !/\s/.test(tail)) {
+    // Ensure a clean boundary before new content (optional)
+    const lastChar = ed.getText().slice(-1);
+    if (lastChar && !/\s/.test(lastChar)) {
       ed.chain().focus().insertContent({ type: "text", text: " " }).run();
     }
 
-    const payload: ContinuePayload = {
-      manuscript: ed.getText(),
-      notes,
-      selected_doc_ids: selectedDocs,
-      model,
-      temperature,
-      max_tokens: maxTokens,
-      scene_hint: "",
-    };
+    // Build the tail and context pack
+    const full = ed.getText();
+    const manuscriptTail = computeManuscriptTail(full, 400);
+    // You can combine notes into the context if you like; for now we keep only the story bible.
+    const contextPack = storyBible;
 
     try {
-      await continueStream(payload, (chunk) => appendChunkAsText(ed, chunk));
+      await continueStream({
+        model,
+        temperature,
+        max_tokens: maxTokens,
+        system_prompt: SYSTEM_PROMPT,
+        manuscriptTail,
+        contextPack,
+        instruction: "Continue with a new scene.",
+        onToken: (chunk) => appendChunkAsText(ed, chunk),
+      });
     } catch (e) {
       console.error("[Generate] continueStream error:", e);
     }
@@ -122,21 +137,29 @@ export default function App() {
 
   async function onSummarize() {
     const manuscript = getManuscriptText();
-    const b = await summarizeManuscript(manuscript, model);
-    setStoryBible(b);
+    const summary = await summarizeManuscript({
+      model,
+      system_prompt:
+        "Summarize the manuscript into a concise story bible with characters, relationships, locations, ongoing threads, and voice. Be factual and brief.",
+      manuscript,
+      temperature: 0.2,
+      max_tokens: 600,
+    });
+    setStoryBible(summary);
   }
 
   async function onRefreshContext() {
-    const payload: ContinuePayload = {
-      manuscript: editorRef.current?.getText() ?? "",
-      notes,
-      selected_doc_ids: selectedDocs,
+    const manuscript = getManuscriptText();
+    const manuscriptTail = computeManuscriptTail(manuscript, 400);
+    const preview = await getContextPreview({
       model,
       temperature,
       max_tokens: maxTokens,
-      scene_hint: "",
-    };
-    const preview = await getContextPreview(payload);
+      system_prompt: SYSTEM_PROMPT,
+      manuscriptTail,
+      contextPack: storyBible,
+      instruction: "Continue with a new scene.",
+    });
     setCtxPreview(JSON.stringify(preview, null, 2));
   }
 
@@ -153,7 +176,7 @@ export default function App() {
         onGenerate={onGenerate}
         onSummarize={onSummarize}
         onReset={async () => {
-          await resetAll(); // clears DOCS + STORY_BIBLE on backend
+          await resetAll(); // clears DOCS + STORY_BIBLE on backend (stub-safe)
           editorRef.current?.commands.setContent("");
           setNotes("");
           setStoryBible("");
@@ -178,7 +201,6 @@ export default function App() {
       >
         {/* Left column: manuscript + notes */}
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-          {/* ✅ THIS is where you set the ref and (optionally) prefill */}
           <Editor
             initial={localStorage.getItem("mvp.manuscript") ?? ""} // prefill saved text
             onReady={(ed) => {

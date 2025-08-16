@@ -1,36 +1,63 @@
-# start-dev.ps1  (place in C:\Users\Chris\writing_mvp\)
+# start-dev.ps1
 $ErrorActionPreference = "Stop"
 
-# Resolve paths relative to this script
-$ROOT = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Resolve paths
+$ROOT     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BACKEND  = Join-Path $ROOT "backend"
 $FRONTEND = Join-Path $ROOT "frontend"
 
+function Require-Path($p, $msg) {
+  if (-not (Test-Path $p)) { Write-Error $msg }
+}
+
 # Sanity checks
-if (-not (Test-Path (Join-Path $BACKEND "main.py"))) {
-  Write-Error "Can't find backend\main.py under $BACKEND"
-}
-if (-not (Test-Path (Join-Path $FRONTEND "package.json"))) {
-  Write-Error "Can't find frontend\package.json under $FRONTEND"
-}
+Require-Path (Join-Path $BACKEND "package.json")  "Can't find backend\package.json under $BACKEND"
+Require-Path (Join-Path $FRONTEND "package.json") "Can't find frontend\package.json under $FRONTEND"
 
-# Ensure backend venv exists (create if missing)
-$VENV_PY = Join-Path $BACKEND ".venv\Scripts\python.exe"
-if (-not (Test-Path $VENV_PY)) {
-  Write-Host "Creating backend venv and installing deps..."
-  Push-Location $BACKEND
-  py -3.11 -m venv .venv
-  & $VENV_PY -m pip install -U pip
-  & $VENV_PY -m pip install fastapi uvicorn python-multipart pydantic python-dotenv python-docx beautifulsoup4 html2text openai
-  Pop-Location
+# Node version check (need 18+ for global fetch)
+$nodeVersion = & node -v 2>$null
+if (-not $nodeVersion) { Write-Error "Node.js not found. Install Node 18+ from https://nodejs.org/" }
+$major = [int]($nodeVersion.Trim('v').Split('.')[0])
+if ($major -lt 18) { Write-Error "Node $nodeVersion detected. Please use Node 18+." }
+
+# Ensure backend dependencies
+Push-Location $BACKEND
+if (Test-Path .\node_modules) {
+  Write-Host "Backend deps present."
+} else {
+  Write-Host "Installing backend deps..."
+  if (Test-Path .\package-lock.json) {
+    npm ci
+  } else {
+    npm install
+  }
 }
+Pop-Location
 
-# Start backend in a new window (cd into backend so uvicorn can import main:app)
-Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$BACKEND'; & '.\.venv\Scripts\python.exe' -m uvicorn main:app --reload --port 8000"
+# Ensure frontend dependencies
+Push-Location $FRONTEND
+if (Test-Path .\node_modules) {
+  Write-Host "Frontend deps present."
+} else {
+  Write-Host "Installing frontend deps..."
+  if (Test-Path .\package-lock.json) {
+    npm ci
+  } else {
+    npm install
+  }
+}
+Pop-Location
 
-# Start frontend in a new window
-Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$FRONTEND'; npm run dev"
+# Start backend (Node/Express on 8787) in a new window
+$BackendCmd = "cd `"$BACKEND`"; npx tsx watch src\server.ts"
+Start-Process powershell -ArgumentList "-NoExit","-Command",$BackendCmd
+
+# Start frontend (Vite) in a new window
+$FrontendCmd = "cd `"$FRONTEND`"; npm run dev"
+Start-Process powershell -ArgumentList "-NoExit","-Command",$FrontendCmd
 
 Start-Sleep -Seconds 2
+
+# Open health + app
+Start-Process "http://127.0.0.1:8787/api/healthz"
 Start-Process "http://localhost:5173/"
-Start-Process "http://localhost:8000/docs"
